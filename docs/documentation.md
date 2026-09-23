@@ -1,196 +1,285 @@
-# The Last Firewall
+# Documentation d'installation — Infrastructure TheLastFirewall
 
-## 1. Présentation du projet
+Documentation pas à pas permettant de reproduire l'infrastructure du projet : serveur Proxmox, VM Windows 11, VM Windows Server, VM Zabbix (Debian 12 + MariaDB), et backups.
 
-**The Last Firewall** est un projet réalisé dans le cadre du projet 2026-PO-GJE.  
-Le but du projet est de créer un jeu pédagogique autour de l'informatique, du réseau, de l'administration système et de la cybersécurité.
+## Sommaire
 
-Le joueur est placé dans une situation où il doit résoudre différents problèmes informatiques à travers plusieurs mini-jeux.
-
-Le projet ne concerne donc pas uniquement le développement du jeu. Il comprend également toute une partie infrastructure avec :
-
-- la configuration réseau ;
-- la configuration DNS ;
-- la supervision avec Zabbix ;
-- la virtualisation avec Proxmox ;
-- les sauvegardes ;
-- la gestion des droits NTFS ;
-- une base de données ;
-- un système de classement ;
-- la communication entre plusieurs postes ;
-- des vidéos utilisées lors des transitions entre les différentes parties du jeu.
-
-L'objectif final est d'obtenir un jeu fonctionnel, stable et suffisamment simple à utiliser pour pouvoir être présenté à des visiteurs.
+1. [Préparation du serveur](#1-préparation-du-serveur)
+2. [Installation de Proxmox VE](#2-installation-de-proxmox-ve)
+3. [Création de la VM Windows 11](#3-création-de-la-vm-windows-11)
+4. [Création de la VM Windows Server](#4-création-de-la-vm-windows-server)
+5. [Création de la VM Zabbix (Debian 12)](#5-création-de-la-vm-zabbix-debian-12)
+6. [Mise en place des backups](#6-mise-en-place-des-backups)
 
 ---
 
-## 2. Objectifs
+## 1. Préparation du serveur
 
-### 2.1. Objectif principal
+Matériel : **HPE ProLiant MicroServer Gen10 Plus v2**
 
-L'objectif principal de **The Last Firewall** est de créer une expérience interactive permettant de découvrir différentes notions liées à l'informatique et à la cybersécurité.
+1. Vérifier la version du **BIOS** et la mettre à jour si une version plus récente existe (site HPE Support > télécharger le firmware correspondant au modèle).
+2. Vérifier le firmware de la **carte réseau** et le mettre à jour de la même façon si nécessaire.
 
-Le joueur doit pouvoir progresser dans le scénario en réalisant différentes tâches.
+## 2. Installation de Proxmox VE
 
-### 2.2. Objectifs techniques
-
-Le projet doit notamment permettre de :
-
-- créer plusieurs mini-jeux ;
-- mettre en place une infrastructure réseau fonctionnelle ;
-- configurer un serveur DNS ;
-- superviser l'infrastructure avec Zabbix ;
-- mettre en place des sauvegardes avec Proxmox ;
-- gérer des droits NTFS ;
-- enregistrer les scores des joueurs ;
-- afficher un classement ;
-- permettre à plusieurs postes de communiquer entre eux ;
-- utiliser des vidéos pour les transitions ;
-- rendre le scénario compréhensible pour le joueur ;
-- disposer d'une documentation permettant de reprendre le projet facilement.
+1. Télécharger l'ISO Proxmox VE sur proxmox.com.
+2. Créer une clé USB bootable avec l'ISO (Rufus ou balenaEtcher).
+3. Démarrer le MicroServer sur la clé USB, suivre l'installeur graphique Proxmox (partitionnement du disque, mot de passe root, configuration réseau/IP fixe).
+4. Une fois installé, accéder à l'interface web : `https://<IP_DU_SERVEUR>:8006`
 
 ---
 
-# 3. Organisation du projet
+## 3. Création de la VM Windows 11
 
-Le projet est suivi avec **GitHub Projects** sous la forme d'un tableau Kanban.
+### 3.1. Uploader les ISO nécessaires
 
-Le tableau utilisé est :
+1. `Datacenter > storage > ISO Images > Upload` : ajouter l'ISO Windows 11.
+2. Ajouter aussi l'ISO VirtIO : https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso (drivers réseau/disque).
 
-**2026-PO-GJE-TheLastFirewall-Kanban**
+### 3.2. Créer la VM
 
-Les différentes colonnes permettent de suivre l'avancement des tâches.
+1. Clic droit sur le nœud > **Create VM**.
+2. **General** : nom de la VM.
+3. **OS** : ISO Windows 11, Type = Microsoft Windows, Version = 11/2022. Cocher "Add additional drive for VirtIO" avec l'ISO VirtIO.
+4. **System** (obligatoire pour Windows 11) :
+   - Machine : `q35`
+   - BIOS : `OVMF (UEFI)`
+   - Cocher **Add TPM** (version 2.0)
+   - Cocher **Qemu Agent**
+   - Un disque EFI est ajouté automatiquement, ne pas le supprimer.
+5. **Disks** : Bus/Device = `SATA` (simple, sans driver à charger) ou `VirtIO SCSI single` (plus performant, nécessite de charger un driver pendant l'install). Taille : 64 Go minimum.
+6. **CPU** : 2-4 cores minimum.
+7. **Memory** : 4096 Mo minimum, 8192 recommandé.
+8. **Network** : Model = VirtIO (paravirtualized), bridge vmbr0.
 
-## 3.1. Backlog
+### 3.3. Installer Windows 11
 
-Le Backlog contient les tâches qui ont été identifiées mais qui ne sont pas encore commencées.
-
-Actuellement :
-
-- Équilibrer la difficulté du jeu
-
-Cette tâche consiste à vérifier que les différents mini-jeux ont une difficulté cohérente.
-
-L'objectif est d'éviter qu'un mini-jeu soit beaucoup trop simple ou beaucoup trop difficile par rapport aux autres.
-
----
-
-## 3.2. Sprint
-
-Le Sprint contient les tâches actuellement sélectionnées pour être réalisées.
-
-### Création d'une documentation du projet
-
-Cette tâche correspond à la création de cette documentation.
-
-Elle doit permettre de centraliser les informations importantes concernant :
-
-- le fonctionnement du projet ;
-- l'installation ;
-- l'infrastructure ;
-- les différents services ;
-- les mini-jeux ;
-- la maintenance ;
-- les procédures de dépannage.
+1. Démarrer la VM.
+2. Si `SATA` a été choisi à l'étape 3.2.5, le disque est visible directement, passer à l'étape 3.
+   Si `VirtIO` a été choisi : à l'écran "Où voulez-vous installer Windows ?" (aucun disque visible), cliquer **Charger un pilote** > **Parcourir** > lecteur VirtIO > `vioscsi` > `w11` (ou `w10` si absent) > `amd64`, sélectionner le driver, **Suivant**.
+3. À l'écran de compte/connexion internet, pour installer avec un **compte local** (sans obliger un compte Microsoft) :
+   - `Shift + F10` pour ouvrir l'invite de commande, taper `OOBE\BYPASSNRO`, la VM redémarre et l'option "Je n'ai pas de connexion Internet" réapparaît.
+   - Alternative fiable : désactiver temporairement le réseau (`Hardware > net0 > Disable`) avant de lancer l'installeur, le réactiver après.
+4. Terminer l'installation normalement (édition, licence, compte local, mot de passe).
 
 ---
 
-## 3.3. To Do
+## 4. Création de la VM Windows Server
 
-Les tâches présentes dans la colonne To Do sont :
-
-- refaire le jeu du hacker ;
-- définir le fonctionnement multi-postes ;
-- enregistrer des vidéos pour la fin d'un mini-jeu et permettre en même temps le passage vers un autre poste côté visiteur.
-
-Ces tâches sont prévues mais ne sont pas encore considérées comme terminées.
-
----
-
-## 3.4. Doing
-
-Les tâches actuellement en cours sont :
-
-- installer et configurer Zabbix ;
-- configurer la carte réseau et le serveur DNS ;
-- User Story #1.
-
-Ces tâches sont actuellement en développement ou en configuration.
+1. Uploader l'ISO Windows Server dans `Datacenter > storage > ISO Images`.
+2. **Create VM** : mêmes réglages que pour Windows 11 côté System (OVMF conseillé, TPM optionnel selon la version).
+3. **Disks** : `SATA` ou `VirtIO SCSI single`, 40-60 Go minimum.
+4. **CPU** : 2-4 cores. **Memory** : 4096-8192 Mo minimum.
+5. **Network** : VirtIO, bridge vmbr0.
+6. Démarrer et installer (charger le driver VirtIO si ce bus a été choisi, même procédure qu'à l'étape 3.3.2).
+7. Une fois installé : configurer le nom de la machine, le mot de passe administrateur, l'IP fixe si besoin.
 
 ---
 
-## 3.5. Verify
+## 5. Création de la VM Zabbix (Debian 12)
 
-Les tâches présentes dans Verify sont :
+### 5.1. Créer la VM sur Proxmox
 
-- mise en place d'un système de backup dans Proxmox ;
-- choix de la base de données définitive ;
-- mise en place d'une base de données pour le classement du meilleur score.
-
-Une tâche placée dans Verify est considérée comme réalisée techniquement mais doit encore être vérifiée avant d'être déplacée dans Done.
-
----
-
-## 3.6. Done
-
-Les tâches terminées sont :
-
-- création d'un Venv pour le projet `app.py` ;
-- création de la maquette du scénario Firewall ;
-- création du mini-jeu de gestion des droits NTFS.
-
----
-
-# 4. Répartition du travail
-
-Le projet est réalisé par plusieurs membres.
-
-| Membre | Tâches principales |
+| Paramètre | Valeur |
 |---|---|
-| goncrod | Documentation, Zabbix, User Story |
-| albionbrs | Jeu du hacker, backup Proxmox, base de données, classement, scénario Firewall |
-| emerickos | Réseau/DNS, fonctionnement multi-postes, vidéos, Venv, mini-jeu NTFS |
+| Cores | 2 |
+| Mémoire | 4096 Mo |
+| Disque | 32 Go |
+| Réseau | e1000, bridge vmbr0 |
+| ISO | debian-12.0.0-amd64-netinst.iso |
+| SCSI Controller | virtio-scsi-single |
 
-Cette répartition peut évoluer pendant le développement du projet.
+### 5.2. Installer Debian 12 avec interface graphique
+
+1. Démarrer la VM, choisir **Graphical install**.
+2. Langue / pays / clavier : French (ou English) / Switzerland / Swiss French.
+3. Hostname (ex: `zaabix`), domaine vide.
+4. Mot de passe root + création d'un utilisateur standard.
+5. Partitionnement : **Guided - use entire disk** > **All files in one partition**.
+6. Analyse d'autres médias : **Non**.
+7. Miroir : pays **Suisse**, miroir **deb.debian.org**.
+8. Proxy HTTP : laisser vide.
+9. Popularity-contest : **Non**.
+10. **Sélection des logiciels** (étape clé) : cocher
+    - environnement de bureau Debian
+    - GNOME
+    - serveur SSH
+    - utilitaires usuels du système
+11. Installer GRUB : **Oui**.
+12. Redémarrer → écran de login GNOME.
+
+### 5.3. Donner les droits sudo à l'utilisateur
+
+L'utilisateur créé pendant l'installation n'est pas dans le groupe `sudo` par défaut, et GDM bloque la connexion directe en `root`.
+
+```bash
+# Sur l'écran de login : Ctrl+Alt+F3 pour un TTY texte
+# Se connecter avec root + mot de passe root
+
+usermod -aG sudo <nom_utilisateur>
+
+# Ctrl+Alt+F1 pour revenir à l'interface graphique
+```
+
+> ⚠️ Le changement de groupe ne prend effet qu'après une **déconnexion complète** de la session graphique. Se déconnecter puis se reconnecter, ensuite `sudo -i` fonctionne.
+
+Vérification : `groups <nom_utilisateur>` doit afficher `sudo`.
+
+### 5.4. Installer Zabbix
+
+```bash
+sudo -i
+apt update && apt upgrade -y
+apt install wget -y
+
+# Repo officiel Zabbix 7.0 pour Debian 12
+wget https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
+dpkg -i zabbix-release_latest_7.0+debian12_all.deb
+apt update
+
+# Zabbix + MariaDB (mysql-server n'existe pas nativement sur Debian 12)
+apt install zabbix-server-mysql zabbix-frontend-php zabbix-apache-conf zabbix-sql-scripts zabbix-agent mariadb-server -y
+```
+
+### 5.5. Configurer la base de données
+
+```bash
+mysql -u root
+```
+```sql
+CREATE DATABASE zabbix CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE USER 'zabbix'@'localhost' IDENTIFIED BY 'motdepasse';
+GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'localhost';
+FLUSH PRIVILEGES;
+exit;
+```
+
+Import du schéma (1 à 5 min selon les ressources) :
+```bash
+zcat /usr/share/zabbix-sql-scripts/mysql/server.sql.gz | mysql --default-character-set=utf8mb4 -uzabbix -p zabbix
+```
+
+Configurer le mot de passe :
+```bash
+nano /etc/zabbix/zabbix_server.conf
+# chercher DBPassword= et retirer le "# " devant si commenté, mettre le mot de passe
+```
+
+> ⚠️ **Piège fréquent** : si la ligne reste `# DBPassword=...` (commentée), le service tourne (`active (running)`) mais le port 10051 n'écoute pas et l'interface web affiche "Le serveur Zabbix ne fonctionne pas". Vérifier avec `grep DBPassword /etc/zabbix/zabbix_server.conf` et `tail -30 /var/log/zabbix/zabbix_server.log` (erreur `Access denied ... using password: NO`).
+
+Démarrer les services :
+```bash
+systemctl restart zabbix-server zabbix-agent apache2
+systemctl enable zabbix-server zabbix-agent apache2
+```
+
+### 5.6. Passer le frontend web en français
+
+```bash
+apt install locales
+dpkg-reconfigure locales
+# cocher fr_FR.UTF-8 (pas de fr_CH disponible pour Zabbix), valider
+
+apt install php-php-gettext -y
+systemctl restart apache2
+```
+Recharger la page (Ctrl+Shift+R).
+
+### 5.7. Terminer l'installation via le navigateur
+
+`http://localhost/zabbix` (ou `http://<IP_VM>/zabbix` à distance) :
+
+1. Langue : French
+2. Vérification des prérequis
+3. Connexion DB : `localhost`, port `0`, base `zabbix`, utilisateur `zabbix`, mot de passe défini en 5.5
+4. Paramètres : nom du serveur (ex `ZABBIX`), fuseau horaire `Europe/Zurich`
+5. Résumé pré-installation → valider
+6. Installer
+
+**Connexion par défaut** : `Admin` / `zabbix`
+
+### 5.8. Accès à distance
+
+```bash
+ip a   # récupérer l'IP de la VM
+```
+Depuis un autre PC du réseau : `http://<IP_VM_ZABBIX>/zabbix`
+
+Si ça ne marche pas, vérifier le pare-feu : `systemctl status ufw` puis `ufw allow 80/tcp` si actif.
+
+### 5.9. Ajouter un hôte à surveiller (exemple Windows Server)
+
+**Côté VM Windows :**
+1. Télécharger **Zabbix agent 2** (pas l'agent simple) sur zabbix.com/download_agents, version 7.x, MSI 64-bit.
+2. Installer : Host name (ex `WIN-SRV-01`), Zabbix server IP/DNS = IP de la VM ZABBIX, port `10050`, Server for active checks = IP de la VM ZABBIX.
+3. Vérifier le service dans `services.msc`.
+4. Autoriser le port dans le pare-feu Windows (PowerShell admin) :
+```powershell
+New-NetFirewallRule -DisplayName "Zabbix Agent" -Direction Inbound -Protocol TCP -LocalPort 10050 -Action Allow
+```
+
+**Test depuis la VM ZABBIX :**
+```bash
+apt install zabbix-get -y
+zabbix_get -s <IP_WINDOWS> -p 10050 -k agent.ping   # doit retourner 1
+```
+
+**Côté interface web :**
+1. `Collecte de données > Hôtes > Créer un hôte`
+2. Nom = identique au Host name côté agent
+3. Groupe d'hôtes dédié
+4. Interface Agent, IP de la VM cible, port `10050`
+5. Onglet **Modèles** : ajouter **Windows by Zabbix agent**
+6. Vérifier dans `Surveillance > Hôtes` que l'indicateur ZBX passe vert
+
+### 5.10. Monitoring réseau, firewall et ports en temps réel
+
+Sur la VM Windows, dans `C:\Program Files\Zabbix Agent 2\zabbix_agent2.conf` :
+```ini
+UnsafeUserParameters=1
+UserParameter=firewall.status,powershell -Command "(Get-NetFirewallProfile -Profile Domain).Enabled"
+UserParameter=port.445.status,powershell -Command "if (Test-NetConnection -ComputerName localhost -Port 445 -InformationLevel Quiet) {1} else {0}"
+```
+(une ligne par port à surveiller, redémarrer le service après modification)
+
+Dans Zabbix :
+1. `Collecte de données > Hôtes > [hôte] > Éléments > Créer un élément` — Type Zabbix agent, clé `firewall.status` (ou `port.445.status`), intervalle `5s`-`10s`.
+2. `Déclencheurs > Créer un déclencheur` : ex `last(/Windows-SRV-01/firewall.status)=0` → alerte "Firewall désactivé".
+3. `Tableaux de bord` : dashboard avec widgets Graphique (trafic réseau), Dernières données (CPU/RAM), Problèmes (alertes en direct).
 
 ---
 
-# 5. Architecture générale
+## 6. Mise en place des backups
 
-Le projet est composé de plusieurs parties qui doivent communiquer entre elles.
+> ⚠️ Contexte : un disque physique du MicroServer est déjà tombé en panne, causant une perte de données. La backup doit se faire sur un support **physiquement séparé**.
 
-Une représentation simplifiée de l'architecture est la suivante :
+### 6.1. Préparer le disque externe
 
-```text
-                         ┌───────────────────┐
-                         │     Visiteur      │
-                         │   Poste joueur    │
-                         └─────────┬─────────┘
-                                   │
-                                   │ Réseau
-                                   ▼
-                         ┌───────────────────┐
-                         │ Réseau / DNS      │
-                         └─────────┬─────────┘
-                                   │
-              ┌────────────────────┼────────────────────┐
-              │                    │                    │
-              ▼                    ▼                    ▼
-       ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-       │ Application  │     │ Base de      │     │ Services     │
-       │ Python       │     │ données      │     │ système      │
-       └──────┬───────┘     └──────────────┘     └──────┬───────┘
-              │                                          │
-              ▼                                          ▼
-       ┌──────────────┐                           ┌──────────────┐
-       │  Mini-jeux   │                           │   Zabbix     │
-       └──────────────┘                           │ Supervision  │
-                                                  └──────────────┘
+1. Brancher le disque/clé USB sur le MicroServer.
+2. `Datacenter > [nœud] > Disks` : le disque doit apparaître (ex `/dev/sdb`).
+3. Sélectionner le disque > **Wipe Disk** (efface tout dessus).
+4. `Disks > Directory > Create : Directory` : sélectionner le disque, système de fichiers `ext4`, formatage et montage automatique (ex `/mnt/pve/backup-usb`).
 
-                         Infrastructure virtuelle
-                                   │
-                                   ▼
-                                Proxmox
-                                   │
-                                   ▼
-                              Sauvegardes
+### 6.2. Ajouter le stockage de backup
+
+`Datacenter > Storage > Add > Directory` :
+- Nom : `backup-usb`
+- Chemin : celui monté à l'étape 6.1
+- Content : cocher **VZDump backup file**
+
+### 6.3. Planifier les backups
+
+`Datacenter > Backup > Add` :
+- Storage : `backup-usb`
+- Sélection : VM à sauvegarder
+- Schedule : ex tous les jours à 2h
+- Mode : Snapshot
+- Retention : définir un nombre max de sauvegardes gardées (ex 5 dernières)
+
+### 6.4. Tester
+
+`Datacenter > Backup > [tâche] > Run now`, vérifier ensuite dans `backup-usb > Content` que le fichier de backup est bien apparu.
+
+### 6.5. Bonne pratique
+
+Un disque USB branché en permanence reste vulnérable si le serveur tombe en panne complètement. Idéalement, le débrancher après la sauvegarde et le stocker ailleurs, ou faire tourner plusieurs disques en rotation.
