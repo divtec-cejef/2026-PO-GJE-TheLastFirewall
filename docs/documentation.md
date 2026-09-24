@@ -10,6 +10,7 @@ Documentation pas à pas permettant de reproduire l'infrastructure du projet : s
 4. [Création de la VM Windows Server](#4-création-de-la-vm-windows-server)
 5. [Création de la VM Zabbix (Debian 12)](#5-création-de-la-vm-zabbix-debian-12)
 6. [Mise en place des backups](#6-mise-en-place-des-backups)
+7. [Installation de MariaDB (Debian 13)](#7-installation-de-mariadb-debian-13)
 
 ---
 
@@ -283,3 +284,53 @@ Dans Zabbix :
 ### 6.5. Bonne pratique
 
 Un disque USB branché en permanence reste vulnérable si le serveur tombe en panne complètement. Idéalement, le débrancher après la sauvegarde et le stocker ailleurs, ou faire tourner plusieurs disques en rotation.
+
+---
+
+## 7. Installation de MariaDB (Debian 13)
+
+### Installer le paquet
+
+```bash
+sudo -i
+apt update
+apt install mariadb-server -y
+```
+
+### Sécuriser l'installation (recommandé)
+
+```bash
+mysql_secure_installation
+```
+
+Répondre aux questions :
+- Mot de passe root actuel : Entrée (vide par défaut)
+- Passer à l'authentification `unix_socket` : `n` (garder l'auth par mot de passe classique, plus simple pour Zabbix)
+- Définir un mot de passe root : `Y`, puis saisir le mot de passe
+- Supprimer les utilisateurs anonymes : `Y`
+- Interdire la connexion root à distance : `Y`
+- Supprimer la base de test : `Y`
+- Recharger les tables de privilèges : `Y`
+
+### Vérifier que le service tourne
+
+```bash
+systemctl status mariadb
+systemctl enable mariadb
+```
+
+### Créer la base de données pour Zabbix
+
+```bash
+mysql -u root -p
+```
+
+```sql
+CREATE DATABASE zabbix CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE USER 'zabbix'@'localhost' IDENTIFIED BY 'motdepasse';
+GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'localhost';
+FLUSH PRIVILEGES;
+exit;
+```
+
+> ⚠️ Le nom du paquet est `mariadb-server` sur Debian 13 (pas `mysql-server`, qui n'existe pas nativement sur les versions récentes de Debian). Zabbix fonctionne avec MariaDB de la même façon qu'avec MySQL.
