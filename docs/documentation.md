@@ -10,7 +10,11 @@ Documentation pas à pas permettant de reproduire l'infrastructure du projet : s
 4. [Création de la VM Windows Server](#4-création-de-la-vm-windows-server)
 5. [Création de la VM Zabbix (Debian 12)](#5-création-de-la-vm-zabbix-debian-12)
 6. [Mise en place des backups](#6-mise-en-place-des-backups)
+<<<<<<< HEAD
 7. [Installation de MariaDB sur une VM séparée (Debian 13)](#7-installation-de-mariadb-sur-une-vm-séparée-debian-13)
+=======
+7. [Installation de MariaDB (Debian 13)](#7-installation-de-mariadb-debian-13)
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
 
 ---
 
@@ -287,6 +291,7 @@ Dans Zabbix :
 
 Un disque USB branché en permanence reste vulnérable si le serveur tombe en panne complètement. Idéalement, le débrancher après la sauvegarde et le stocker ailleurs, ou faire tourner plusieurs disques en rotation.
 
+<<<<<<< HEAD
 ### 6.2. Backup sur un second serveur — Proxmox Backup Server (PBS)
 
 Pour une meilleure résilience (le serveur principal peut tomber en panne entièrement, alim/carte mère comprises), un second serveur identique (HPE ProLiant MicroServer Gen10 Plus v2) est dédié aux backups avec **Proxmox Backup Server (PBS)**.
@@ -343,15 +348,31 @@ Les sauvegardes suivantes seront **incrémentales** automatiquement (plus rapide
 Architecture : MariaDB tourne sur sa propre VM (Debian 13), distincte de la VM Zabbix (Debian 12). Les deux VM sont créées sur le même Proxmox VE, chacune avec sa propre IP.
 
 ### 7.1. Installer MariaDB sur la VM Debian 13
+=======
+---
+
+## 7. Installation de MariaDB (Debian 13)
+
+### Installer le paquet
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
 
 ```bash
 sudo -i
 apt update
 apt install mariadb-server -y
+<<<<<<< HEAD
+=======
+```
+
+### Sécuriser l'installation (recommandé)
+
+```bash
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
 mysql_secure_installation
 ```
 
 Répondre aux questions :
+<<<<<<< HEAD
 - Mot de passe root actuel : Entrée (vide)
 - Passer à l'authentification `unix_socket` : `n`
 - Définir un mot de passe root : `Y` + saisir le mot de passe
@@ -361,11 +382,24 @@ Répondre aux questions :
 - Recharger les privilèges : `Y`
 
 Vérifier que le service tourne :
+=======
+- Mot de passe root actuel : Entrée (vide par défaut)
+- Passer à l'authentification `unix_socket` : `n` (garder l'auth par mot de passe classique, plus simple pour Zabbix)
+- Définir un mot de passe root : `Y`, puis saisir le mot de passe
+- Supprimer les utilisateurs anonymes : `Y`
+- Interdire la connexion root à distance : `Y`
+- Supprimer la base de test : `Y`
+- Recharger les tables de privilèges : `Y`
+
+### Vérifier que le service tourne
+
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
 ```bash
 systemctl status mariadb
 systemctl enable mariadb
 ```
 
+<<<<<<< HEAD
 ### 7.2. Autoriser les connexions à distance
 
 Par défaut, MariaDB n'écoute que sur `localhost`. Il faut l'ouvrir au réseau pour que la VM Zabbix (Debian 12) puisse s'y connecter :
@@ -379,6 +413,9 @@ systemctl restart mariadb
 ```
 
 ### 7.3. Créer la base de données avec accès distant
+=======
+### Créer la base de données pour Zabbix
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
 
 ```bash
 mysql -u root -p
@@ -386,12 +423,18 @@ mysql -u root -p
 
 ```sql
 CREATE DATABASE zabbix CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+<<<<<<< HEAD
 CREATE USER 'zabbix'@'<IP_VM_ZABBIX>' IDENTIFIED BY 'motdepasse';
 GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'<IP_VM_ZABBIX>';
+=======
+CREATE USER 'zabbix'@'localhost' IDENTIFIED BY 'motdepasse';
+GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'localhost';
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
 FLUSH PRIVILEGES;
 exit;
 ```
 
+<<<<<<< HEAD
 > ⚠️ Remplacer `<IP_VM_ZABBIX>` par l'IP exacte de la VM Zabbix (Debian 12). Un `%` à la place autorise n'importe quelle IP (moins sécurisé, à éviter en prod).
 
 ### 7.4. Ouvrir le port 3306 dans le pare-feu (si actif)
@@ -438,3 +481,6 @@ mysql -h <IP_VM_MARIADB> -uzabbix -p zabbix -e "SHOW TABLES;"
 Si la liste des tables s'affiche, la connexion entre les deux VM fonctionne.
 
 > ⚠️ Sur Debian 13, le paquet est `mariadb-server` (pas `mysql-server`, absent des dépôts).
+=======
+> ⚠️ Le nom du paquet est `mariadb-server` sur Debian 13 (pas `mysql-server`, qui n'existe pas nativement sur les versions récentes de Debian). Zabbix fonctionne avec MariaDB de la même façon qu'avec MySQL.
+>>>>>>> 22a7726974eab2f83fe22610f321e958d4916075
