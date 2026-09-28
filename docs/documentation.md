@@ -11,10 +11,7 @@ Documentation pas à pas permettant de reproduire l'infrastructure du projet : s
 5. [Création de la VM Zabbix (Debian 12)](#5-création-de-la-vm-zabbix-debian-12)
 6. [Mise en place des backups](#6-mise-en-place-des-backups)
 7. [Installation de MariaDB sur une VM séparée (Debian 13)](#7-installation-de-mariadb-sur-une-vm-séparée-debian-13)
-<<<<<<< HEAD
 8. [Création et test de l'environnement virtuel Python (venv)](#8-création-et-test-de-lenvironnement-virtuel-python-venv)
-=======
->>>>>>> ab6f4d7a4af32b0da729cb3dbf03e32c304a23e4
 
 ---
 
@@ -441,7 +438,6 @@ mysql -h <IP_VM_MARIADB> -uzabbix -p zabbix -e "SHOW TABLES;"
 ```
 Si la liste des tables s'affiche, la connexion entre les deux VM fonctionne.
 
-<<<<<<< HEAD
 > ⚠️ Sur Debian 13, le paquet est `mariadb-server` (pas `mysql-server`, absent des dépôts).
 
 ---
@@ -534,6 +530,3 @@ deactivate
 | Lister les packages installés | `pip list` |
 | Générer le fichier de dépendances | `pip freeze > requirements.txt` |
 | Réinstaller les dépendances | `pip install -r requirements.txt` |
-=======
-> ⚠️ Sur Debian 13, le paquet est `mariadb-server` (pas `mysql-server`, absent des dépôts).
->>>>>>> ab6f4d7a4af32b0da729cb3dbf03e32c304a23e4
