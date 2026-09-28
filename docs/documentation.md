@@ -1,6 +1,6 @@
 # Documentation d'installation — Infrastructure TheLastFirewall
 
-Documentation pas à pas permettant de reproduire l'infrastructure du projet : serveur Proxmox, VM Windows 11, VM Windows Server, VM Zabbix (Debian 12 + MariaDB), et backups.
+Documentation pas à pas permettant de reproduire l'infrastructure du projet : serveur Proxmox, VM Windows 11, VM Windows Server, VM Zabbix (Debian 12), VM MariaDB (Debian 13), et backups.
 
 ## Sommaire
 
@@ -10,7 +10,8 @@ Documentation pas à pas permettant de reproduire l'infrastructure du projet : s
 4. [Création de la VM Windows Server](#4-création-de-la-vm-windows-server)
 5. [Création de la VM Zabbix (Debian 12)](#5-création-de-la-vm-zabbix-debian-12)
 6. [Mise en place des backups](#6-mise-en-place-des-backups)
-7. [Installation de MariaDB (Debian 13)](#7-installation-de-mariadb-debian-13)
+7. [Installation de MariaDB sur une VM séparée (Debian 13)](#7-installation-de-mariadb-sur-une-vm-séparée-debian-13)
+8. [Création et test de l'environnement virtuel Python (venv)](#8-création-et-test-de-lenvironnement-virtuel-python-venv)
 
 ---
 
@@ -254,21 +255,23 @@ Dans Zabbix :
 
 > ⚠️ Contexte : un disque physique du MicroServer est déjà tombé en panne, causant une perte de données. La backup doit se faire sur un support **physiquement séparé**.
 
-### 6.1. Préparer le disque externe
+### 6.1. Backup locale sur disque externe (Proxmox VE)
+
+#### 6.1.1. Préparer le disque externe
 
 1. Brancher le disque/clé USB sur le MicroServer.
 2. `Datacenter > [nœud] > Disks` : le disque doit apparaître (ex `/dev/sdb`).
 3. Sélectionner le disque > **Wipe Disk** (efface tout dessus).
 4. `Disks > Directory > Create : Directory` : sélectionner le disque, système de fichiers `ext4`, formatage et montage automatique (ex `/mnt/pve/backup-usb`).
 
-### 6.2. Ajouter le stockage de backup
+#### 6.1.2. Ajouter le stockage de backup
 
 `Datacenter > Storage > Add > Directory` :
 - Nom : `backup-usb`
-- Chemin : celui monté à l'étape 6.1
+- Chemin : celui monté à l'étape 6.1.1
 - Content : cocher **VZDump backup file**
 
-### 6.3. Planifier les backups
+#### 6.1.3. Planifier les backups
 
 `Datacenter > Backup > Add` :
 - Storage : `backup-usb`
@@ -277,49 +280,106 @@ Dans Zabbix :
 - Mode : Snapshot
 - Retention : définir un nombre max de sauvegardes gardées (ex 5 dernières)
 
-### 6.4. Tester
+#### 6.1.4. Tester
 
 `Datacenter > Backup > [tâche] > Run now`, vérifier ensuite dans `backup-usb > Content` que le fichier de backup est bien apparu.
 
-### 6.5. Bonne pratique
+#### 6.1.5. Bonne pratique
 
 Un disque USB branché en permanence reste vulnérable si le serveur tombe en panne complètement. Idéalement, le débrancher après la sauvegarde et le stocker ailleurs, ou faire tourner plusieurs disques en rotation.
 
+### 6.2. Backup sur un second serveur — Proxmox Backup Server (PBS)
+
+Pour une meilleure résilience (le serveur principal peut tomber en panne entièrement, alim/carte mère comprises), un second serveur identique (HPE ProLiant MicroServer Gen10 Plus v2) est dédié aux backups avec **Proxmox Backup Server (PBS)**.
+
+#### 6.2.1. Configurer le RAID matériel avant l'installation
+
+Le contrôleur de stockage HPE gère le RAID au niveau matériel. Sur ce second serveur équipé de 2 SSD + 2 HDD :
+
+1. Au démarrage, entrer dans l'utilitaire de configuration du contrôleur (touche indiquée à l'écran POST HPE, souvent `F9`, ou une option dédiée type "Smart Storage Administrator").
+2. Si un array existe déjà sur les SSD et doit être refait : dans **Array Configuration**, sélectionner l'array existant > **Delete Array** / **Delete Logical Drive** > confirmer.
+   > ⚠️ Supprimer un array efface toutes les données dessus.
+3. Créer un array sur les **2 SSD** en **RAID 1** (mirror) — destiné au disque système de PBS.
+4. Créer un second array sur les **2 HDD** en **RAID 1** (mirror) — destiné au Datastore (stockage des sauvegardes).
+5. Sauvegarder la configuration (souvent `F10` ou bouton *Save*), redémarrer. Deux volumes logiques doivent apparaître (au lieu de 4 disques physiques).
+
+#### 6.2.2. Installer Proxmox Backup Server
+
+1. Télécharger l'ISO **Proxmox Backup Server** (dernière version) sur proxmox.com/en/downloads.
+2. Créer une clé USB bootable (Rufus ou balenaEtcher).
+3. Démarrer le serveur sur la clé USB, suivre l'installeur graphique : sélectionner le volume RAID1 des SSD comme disque cible, définir le mot de passe root, configurer l'IP fixe (même plage que le Proxmox VE principal) et un **hostname différent** de celui du serveur principal (éviter les conflits réseau).
+4. Redémarrer une fois l'installation terminée.
+
+#### 6.2.3. Créer le Datastore
+
+1. Accéder à l'interface web : `https://<IP_DU_PBS>:8007`, se connecter avec `root` + mot de passe défini à l'install.
+2. Le volume RAID1 des 2 HDD doit apparaître dans **Administration > Storage/Disks**.
+3. **Datastore > Add Datastore** : nom (ex `backup-proxmox`), pointer vers le volume RAID1 des HDD.
+
+#### 6.2.4. Connecter le PBS au Proxmox VE principal
+
+Sur le Proxmox VE principal : `Datacenter > Storage > Add > Proxmox Backup Server`
+- Renseigner l'IP du PBS
+- Datastore : nom créé à l'étape 6.2.3
+- Identifiants : `root@pam` + mot de passe du PBS
+
+#### 6.2.5. Planifier les backups vers le PBS
+
+`Datacenter > Backup > Add` :
+- Storage : le PBS ajouté à l'étape 6.2.4
+- Sélection des VM à sauvegarder
+- Schedule (ex quotidien)
+- Mode : Snapshot
+
+Les sauvegardes suivantes seront **incrémentales** automatiquement (plus rapides et plus légères qu'un vzdump classique sur disque local).
+
+#### 6.2.6. Tester
+
+`Datacenter > Backup > [tâche] > Run now`, vérifier dans PBS (`Datastore > Content`) que la sauvegarde apparaît bien.
+
 ---
 
-## 7. Installation de MariaDB (Debian 13)
+## 7. Installation de MariaDB sur une VM séparée (Debian 13)
 
-### Installer le paquet
+Architecture : MariaDB tourne sur sa propre VM (Debian 13), distincte de la VM Zabbix (Debian 12). Les deux VM sont créées sur le même Proxmox VE, chacune avec sa propre IP.
+
+### 7.1. Installer MariaDB sur la VM Debian 13
 
 ```bash
 sudo -i
 apt update
 apt install mariadb-server -y
-```
-
-### Sécuriser l'installation (recommandé)
-
-```bash
 mysql_secure_installation
 ```
 
 Répondre aux questions :
-- Mot de passe root actuel : Entrée (vide par défaut)
-- Passer à l'authentification `unix_socket` : `n` (garder l'auth par mot de passe classique, plus simple pour Zabbix)
-- Définir un mot de passe root : `Y`, puis saisir le mot de passe
+- Mot de passe root actuel : Entrée (vide)
+- Passer à l'authentification `unix_socket` : `n`
+- Définir un mot de passe root : `Y` + saisir le mot de passe
 - Supprimer les utilisateurs anonymes : `Y`
 - Interdire la connexion root à distance : `Y`
 - Supprimer la base de test : `Y`
-- Recharger les tables de privilèges : `Y`
+- Recharger les privilèges : `Y`
 
-### Vérifier que le service tourne
-
+Vérifier que le service tourne :
 ```bash
 systemctl status mariadb
 systemctl enable mariadb
 ```
 
-### Créer la base de données pour Zabbix
+### 7.2. Autoriser les connexions à distance
+
+Par défaut, MariaDB n'écoute que sur `localhost`. Il faut l'ouvrir au réseau pour que la VM Zabbix (Debian 12) puisse s'y connecter :
+
+```bash
+nano /etc/mysql/mariadb.conf.d/50-server.cnf
+# chercher la ligne bind-address = 127.0.0.1
+# la remplacer par : bind-address = 0.0.0.0
+
+systemctl restart mariadb
+```
+
+### 7.3. Créer la base de données avec accès distant
 
 ```bash
 mysql -u root -p
@@ -327,10 +387,146 @@ mysql -u root -p
 
 ```sql
 CREATE DATABASE zabbix CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
-CREATE USER 'zabbix'@'localhost' IDENTIFIED BY 'motdepasse';
-GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'localhost';
+CREATE USER 'zabbix'@'<IP_VM_ZABBIX>' IDENTIFIED BY 'motdepasse';
+GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'<IP_VM_ZABBIX>';
 FLUSH PRIVILEGES;
 exit;
 ```
 
-> ⚠️ Le nom du paquet est `mariadb-server` sur Debian 13 (pas `mysql-server`, qui n'existe pas nativement sur les versions récentes de Debian). Zabbix fonctionne avec MariaDB de la même façon qu'avec MySQL.
+> ⚠️ Remplacer `<IP_VM_ZABBIX>` par l'IP exacte de la VM Zabbix (Debian 12). Un `%` à la place autorise n'importe quelle IP (moins sécurisé, à éviter en prod).
+
+### 7.4. Ouvrir le port 3306 dans le pare-feu (si actif)
+
+```bash
+systemctl status ufw
+ufw allow from <IP_VM_ZABBIX> to any port 3306
+```
+
+### 7.5. Importer le schéma Zabbix (depuis la VM Zabbix)
+
+Le fichier `server.sql.gz` reste sur la VM Zabbix (installé avec `zabbix-sql-scripts`), mais l'import cible la base distante sur la VM MariaDB :
+
+```bash
+zcat /usr/share/zabbix-sql-scripts/mysql/server.sql.gz | mysql --default-character-set=utf8mb4 -h <IP_VM_MARIADB> -uzabbix -p zabbix
+```
+
+### 7.6. Configurer zabbix_server.conf pour pointer vers la base distante
+
+Sur la VM Zabbix (Debian 12) :
+
+```bash
+nano /etc/zabbix/zabbix_server.conf
+```
+
+Modifier/ajouter :
+
+```ini
+DBHost=<IP_VM_MARIADB>
+DBPassword=motdepasse
+```
+
+(ne pas laisser `# ` devant les lignes)
+
+```bash
+systemctl restart zabbix-server
+```
+
+### 7.7. Tester la connexion depuis la VM Zabbix
+
+```bash
+mysql -h <IP_VM_MARIADB> -uzabbix -p zabbix -e "SHOW TABLES;"
+```
+Si la liste des tables s'affiche, la connexion entre les deux VM fonctionne.
+
+> ⚠️ Sur Debian 13, le paquet est `mariadb-server` (pas `mysql-server`, absent des dépôts).
+
+---
+
+## 8. Création et test de l'environnement virtuel Python (venv)
+
+### 8.1. Créer et tester l'environnement virtuel
+
+#### 8.1.1. Ouvrir le terminal dans le dossier du projet
+
+Naviguer vers le répertoire du projet :
+
+```bash
+cd /chemin/vers/votre/projet
+```
+
+#### 8.1.2. Créer l'environnement virtuel
+
+Exécuter la commande `venv` en spécifiant le nom du dossier cible (généralement `venv` ou `.venv`) :
+
+```bash
+python3 -m venv venv
+```
+
+Sur Windows, utiliser `python -m venv venv`.
+
+#### 8.1.3. Activer l'environnement
+
+Selon le système d'exploitation, lancer la commande d'activation appropriée :
+
+**macOS / Linux :**
+```bash
+source venv/bin/activate
+```
+
+**Windows (PowerShell) :**
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+**Windows (Invite de commandes CMD) :**
+```bat
+venv\Scripts\activate.bat
+```
+
+> Vérification immédiate : le nom de l'environnement `(venv)` doit désormais apparaître au début de l'invite du terminal.
+
+#### 8.1.4. Tester l'isolation de l'environnement
+
+Installer un package de test (ex: `requests`) puis vérifier le chemin de l'exécutable Python :
+
+```bash
+# 1. Installer une bibliothèque de test
+pip install requests
+
+# 2. Vérifier que Python pointe bien vers le dossier du venv
+which python      # macOS/Linux
+where python      # Windows
+```
+
+Créer ensuite un fichier `test_env.py` pour tester l'importation :
+
+```python
+import sys
+import requests
+
+print("--- TEST VENV ---")
+print(f"Exécutable Python : {sys.executable}")
+print(f"Version de requests : {requests.__version__}")
+```
+
+Exécuter le script :
+
+```bash
+python test_env.py
+```
+
+#### 8.1.5. Désactiver l'environnement
+
+Une fois le travail terminé, quitter l'environnement virtuel :
+
+```bash
+deactivate
+```
+
+### 8.2. Commandes essentielles de gestion
+
+| Action | Commande |
+|---|---|
+| Lister les packages installés | `pip list` |
+| Générer le fichier de dépendances | `pip freeze > requirements.txt` |
+| Réinstaller les dépendances | `pip install -r requirements.txt` |
