@@ -158,6 +158,16 @@ PORT_TEMOIN  = 4444   # faux service "vulnerable" : doit devenir FILTRE
 PORT_CANAL   = 6000   # canal de supervision : doit rester joignable
 BANNIERE_TEMOIN = ("SERVICE-ADMIN v1.0 - acces non protege - "
                    "bienvenue, qui que vous soyez")
+
+# --- version .exe : une demo qui NE MODIFIE RIEN ---
+# Le .exe (fabrique par creer_exe.bat) tourne TOUJOURS ainsi : aucune
+# commande Windows, aucun dossier ni fichier cree sur l'ordinateur (seuls
+# scores.json et avis.json, a cote du .exe), aucun port reseau ouvert, pas
+# besoin d'administrateur. Meme chose avec le .py : py the_last_firewall.py --demo
+MODE_DEMO = bool(getattr(sys, "frozen", False)) or "--demo" in sys.argv
+if MODE_DEMO:
+    MODE_TEST = True
+    TEMOIN_ACTIF = False
 # =============================================================================
 
 
@@ -251,6 +261,8 @@ REGLES_SYSTEME = [
 
 
 def preparer_dossier():
+    if MODE_TEST:                  # demo / test : on ne cree rien sur le PC
+        return
     try:
         os.makedirs(DOSSIER_NTFS, exist_ok=True)
         if not os.path.exists(FICHIER_NTFS):
@@ -264,6 +276,8 @@ def preparer_dossier():
 
 
 def preparer_virus():
+    if MODE_TEST:
+        return
     try:
         os.makedirs(os.path.dirname(MALWARE_PATH), exist_ok=True)
         if not os.path.exists(MALWARE_PATH):
@@ -5094,7 +5108,11 @@ class App(tk.Tk):
             cv.create_text(W / 2, y, text="Record : %s — %d pts" % (m["nom"], m["score"]),
                            font=Theme.f("petit"), fill="#ffff55")
             y += p(22)
-        if not MODE_TEST and not est_admin():
+        if MODE_DEMO:
+            cv.create_text(W / 2, y, font=Theme.f("petit"), fill="#8fd8ff",
+                           text="Version démo : rien n'est modifié sur cet ordinateur.")
+            y += p(22)
+        elif not MODE_TEST and not est_admin():
             cv.create_text(W / 2, y, font=Theme.f("petit"), fill="#ff6b6b",
                            text="⚠ Lance l'application EN ADMINISTRATEUR, "
                                 "sinon les vraies commandes échoueront.")
@@ -5876,6 +5894,7 @@ if __name__ == "__main__":
     preparer_virus()
     print("=" * 62)
     print(" THE LAST FIREWALL — CEJEF Division Technique")
+    print(" Mode démo      :", MODE_DEMO, "(rien n'est modifié sur ce PC)" if MODE_DEMO else "")
     print(" Mode test      :", MODE_TEST)
     print(" Administrateur :", est_admin())
     print(" Interface      :", INTERFACE)

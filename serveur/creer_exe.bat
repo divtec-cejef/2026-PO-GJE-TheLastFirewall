@@ -2,14 +2,15 @@
 setlocal
 title Creation de TheLastFirewall.exe
 rem ===========================================================================
-rem  OPTIONNEL : fabrique TheLastFirewall.exe a partir de the_last_firewall.py
-rem  A lancer UNE FOIS sur le serveur, jeu FERME, avec Internet.
-rem  L'exe est cree dans C:\TLF, a cote du jeu. lancer.bat reste la facon
-rem  conseillee de lancer le jeu.
+rem  Fabrique TheLastFirewall.exe a partir de the_last_firewall.py.
+rem  A lancer sur un PC Windows avec Python et Internet.
+rem  L'exe est une VERSION DEMO : il ne modifie RIEN sur l'ordinateur ou on
+rem  le lance (aucune commande, aucun port, pas besoin d'administrateur).
+rem  Le vrai jeu du serveur reste lance par lancer.bat.
 rem  (aucune parenthese dans les messages : elles cassent les blocs IF de cmd)
 rem ===========================================================================
-if exist "C:\TLF\the_last_firewall.py" cd /d "C:\TLF"
-if not exist "the_last_firewall.py" cd /d "%~dp0"
+cd /d "%~dp0"
+if not exist "the_last_firewall.py" if exist "C:\TLF\the_last_firewall.py" cd /d "C:\TLF"
 if not exist "the_last_firewall.py" goto :pas_de_jeu
 
 rem --- quel Python ? py.exe d'abord, sinon python.exe ---
@@ -37,7 +38,7 @@ if errorlevel 1 goto :pas_de_pyinstaller
 
 echo.
 echo   3/4  Compilation, 1 a 3 minutes...
-%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --uac-admin --name TheLastFirewall --add-data "fond_accueil.png;." the_last_firewall.py
+%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name TheLastFirewall --add-data "fond_accueil.png;." the_last_firewall.py
 if not exist "dist\TheLastFirewall.exe" goto :echec_compilation
 
 echo.
@@ -48,7 +49,8 @@ rmdir /s /q dist >nul 2>&1
 del /q TheLastFirewall.spec >nul 2>&1
 echo.
 echo   [OK] TheLastFirewall.exe est pret dans %CD%
-echo   Double-clic dessus : il demande les droits administrateur tout seul.
+echo   Double-clic dessus : version demo, rien n'est modifie sur le PC,
+echo   pas besoin d'administrateur. Copiable sur n'importe quel PC Windows.
 echo   Les scores et les votes restent dans ce dossier.
 echo.
 pause
