@@ -70,4 +70,4 @@ Pour tester la même démo avec le .py : `py the_last_firewall.py --demo`.
 
 6 missions, 3 modes (Classique 6 min, Libre sans chrono, Stress) :
 pare-feu, carte réseau (DNS), câblage, nettoyer un PC (virus), droits d'un dossier,
-portail d'applications. Le serveur se remet à zéro tout seul à la fin de chaque partie.
+portail d'applications. L'infrastructure se remet à zéro tout seul à la fin de chaque partie.
