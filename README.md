@@ -15,10 +15,10 @@ Utilisé aux portes ouvertes, puis comme **démo d'infrastructure pour les stage
 |---|---|---|
 | Point d'accès | 192.168.100.1 | Internet, passerelle et DNS |
 | Serveur Proxmox | 192.168.100.2 | fait tourner les 2 VM (https://192.168.100.2:8006) |
-| Serveur de sauvegarde | — | Proxmox Backup : sauvegarde les VM |
+| Serveur de sauvegarde | 192.168.100.3 | Proxmox Backup : sauvegarde les VM |
 | VM Windows Server | 192.168.100.51 | le jeu (`serveur/`) |
 | VM Windows 11 Pro | 192.168.100.52 | superviseur réseau (`client/`) |
-| NUC | — | poste du formateur, bureau à distance vers les 2 VM (`nuc/`) |
+| NUC | 192.168.100.85 | poste du formateur, bureau à distance vers les 2 VM (`nuc/`) |
 
 ## Contenu du dépôt
 
