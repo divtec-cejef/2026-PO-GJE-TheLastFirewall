@@ -3,6 +3,7 @@
 ==============================================================================
  THE LAST FIREWALL  -  application complete
  CEJEF / Division Technique  -  portes ouvertes ATRE
+ Auteurs : Berisha Albion, Rodrigo Gonçalves, Emerick Le Gall
 ==============================================================================
 Python + Tkinter uniquement. Aucune dependance, aucun pip install.
 
