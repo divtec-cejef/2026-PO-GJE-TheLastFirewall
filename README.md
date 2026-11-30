@@ -71,3 +71,58 @@ Pour tester la même démo avec le .py : `py the_last_firewall.py --demo`.
 6 missions, 3 modes (Classique 6 min, Libre sans chrono, Stress) :
 pare-feu, carte réseau (DNS), câblage, nettoyer un PC (virus), droits d'un dossier,
 portail d'applications. L'infrastructure se remet à zéro tout seul à la fin de chaque partie.
+
+## Modifier le jeu
+
+Tout le jeu est dans un seul fichier : **`serveur/the_last_firewall.py`**.
+Il est découpé en parties numérotées (`#  1. CONFIGURATION`, `#  5. DONNEES DU JEU`…).
+Pour trouver un réglage, ouvre le fichier et cherche son nom avec **Ctrl+F**.
+
+### Les réglages simples (partie 1, en haut du fichier)
+
+| Je veux changer… | Chercher | Exemple |
+|---|---|---|
+| La durée d'une partie | `DUREE` | `360` = 6 minutes |
+| Le nombre de vies | `VIES_MAX` | `3` |
+| Les points gagnés / perdus | `POINTS_MISSION`, `POINTS_PIEGE` | `100`, `50` |
+| La difficulté du pare-feu | `NIVEAU_FIREWALL` | de `1` (facile) à `5` |
+| Le mode Stress | `STRESS_DUREE_MIN`, `STRESS_PERTE_PAR_MANCHE` | durée minimum, secondes en moins par manche |
+| Le texte des 3 modes sur l'accueil | `MODES` | |
+| Démarrer en fenêtre au lieu du plein écran | `PLEIN_ECRAN` | `False` |
+| Les adresses réseau du serveur | `IP_SERVEUR`, `PASSERELLE`, `DNS_ATTENDU`, `DNS_FAUX` | |
+
+### Le contenu des missions (partie 5 « DONNEES DU JEU »)
+
+| Mission | Chercher | Ce qu'on y trouve |
+|---|---|---|
+| Liste et noms des missions | `MISSIONS`, `NOM_MISSION` | l'ordre et le nom affiché |
+| Pare-feu | `NIVEAUX_FIREWALL` | les règles à placer pour chaque niveau |
+| Carte réseau (DNS) | `INDICES_DNS`, `MEMO_RESEAU` | les indices et le mémo de l'informaticien |
+| Câblage | `NODES`, `CABLES_OK`, `INDICES_CABLES` | les appareils, les bons branchements, les indices |
+| Nettoyer un PC (virus) | `FICHIERS_SAINS`, `DEGUISEMENTS_VIRUS`, `TELE_ID`, `TELE_MDP` | les fichiers du bureau, les noms du virus, les codes du post-it |
+| Droits d'un dossier | `GROUPES`, `DROITS_ATTENDUS`, `INDICES_NTFS` | les utilisateurs et la bonne réponse |
+| Portail d'applications | `APPS`, `INDICES_APPS`, `CONSEILS_APPS` | les 12 applis (`True` = utile, `False` = piège) |
+| Fenêtres surprises (arnaques) | `PIEGES`, `VRAIS_POPUPS` | le texte des pop-ups |
+| Textes d'explication avant chaque mission | `INTROS` | |
+| Phrases drôles de l'écran d'accueil | `ASTUCES` | |
+| Les 3 choix du vote de fin | `VOTES` | |
+
+### L'apparence
+
+| Je veux changer… | Chercher |
+|---|---|
+| Les couleurs | `class Theme` (partie 4) |
+| L'image de fond de l'accueil | remplacer `serveur/fond_accueil.png` |
+| L'écran d'une mission | `def _ecran_firewall`, `_ecran_carte`, `_ecran_composants`, `_ecran_distant`, `_ecran_ntfs`, `_ecran_apps` (partie 9) |
+
+### Tester une modification
+
+```
+py the_last_firewall.py --demo
+```
+Le jeu se lance en version démo : on peut tout tester **sans rien modifier sur l'ordinateur**.
+Une fois le fichier poussé sur GitHub, le `.exe` est refait automatiquement
+(onglet **Actions** > « Fabriquer le .exe »).
+
+Les adresses des machines affichées par le superviseur sont en haut de
+**`client/superviseur.py`** (`MACHINES`, `IP_SAUVEGARDE`, `IP_NUC`).
