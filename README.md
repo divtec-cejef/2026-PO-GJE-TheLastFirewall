@@ -7,7 +7,7 @@ et un poste de supervision montre en direct ce qui change sur le réseau.
 Projet du groupe **ATRE** — CEJEF, Division technique (DIVTEC).
 Utilisé aux portes ouvertes, puis comme **démo d'infrastructure pour les stages**.
 
-![Infrastructure](docs/stage/schema_infrastructure.png)
+![Infrastructure](docs/stage/infrastructure.png)
 
 ## Infrastructure
 
